@@ -1115,23 +1115,21 @@ final class KeyWindow: NSWindow {
 
             return
         }
-
+        
         // ↑
         if event.keyCode == 126 {
-            state.selectedIndex = max(
-                0,
-                state.selectedIndex - 1
-            )
+            state.selectedIndex =
+                (state.selectedIndex - 1 + state.options.count)
+                % state.options.count
 
             return
         }
 
         // ↓
         if event.keyCode == 125 {
-            state.selectedIndex = min(
-                state.options.count - 1,
-                state.selectedIndex + 1
-            )
+            state.selectedIndex =
+                (state.selectedIndex + 1)
+                % state.options.count
 
             return
         }
