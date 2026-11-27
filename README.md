@@ -12,15 +12,9 @@
 - 支持 macOS 系统终端和 iTerm2
 - 支持包含空格或中文名称的工程路径
 
-默认使用 iTerm2，可以修改 `FastExecutionPod.sh` 中的 `use_terminal_type` 切换终端：
-
-```bash
-# 系统终端：1
-# iTerm2：2
-use_terminal_type=2
-```
-
-如果选择 iTerm2，请先确保电脑已经安装 iTerm2。
+在 `PodCommandPickerTool` 窗口的“默认终端”菜单中选择 Terminal 或 iTerm2，菜单只显示已安装的应用。
+选择会自动保存在当前用户的 `com.cooper.FastExecutionPod` 偏好域（`terminalApp`）中，后续启动继续使用。
+首次使用默认选择系统 Terminal；已保存的终端不可用时回退到系统 Terminal。
 
 ## 环境要求
 

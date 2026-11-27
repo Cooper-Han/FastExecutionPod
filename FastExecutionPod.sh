@@ -7,7 +7,7 @@
 # 使用说明: 
 : "
 此脚本通过在 Xcode 配置 快捷键, 快速 执行 pod 等相关操作
-目前支持在系统终端跟 iTerm 运行, 默认系统终端, 可通过修改 "use_terminal_type" 改变终端类型
+目前支持在系统终端跟 iTerm 运行, 默认系统终端, 可在命令选择窗口设置默认终端
 如果指定终端类型为 iTerm2 请确保已经安装!
 
 具体使用步骤如下:
@@ -227,6 +227,16 @@ EOF
 # 参数$2 执行指令
 function runPodCommand()
 {
+    # 选择器保存 bundle ID；执行前读取，首次或偏好不可用时默认使用系统终端。
+    terminal_app=$(defaults read com.cooper.FastExecutionPod terminalApp 2>/dev/null || true)
+    use_terminal_type=1
+    if [ "$terminal_app" = "com.googlecode.iterm2" ]; then
+        if osascript -e 'id of application id "com.googlecode.iterm2"' >/dev/null 2>&1; then
+            use_terminal_type=2
+        else
+            echo "iTerm2 不可用，改用系统终端执行"
+        fi
+    fi
     # 判断指定的终端类型
     case $use_terminal_type in
     "1") # 系统终端

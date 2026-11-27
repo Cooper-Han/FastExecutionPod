@@ -293,6 +293,21 @@ let rowCornerRadius: CGFloat = 20
 // MARK: - AppState
 
 final class AppState: ObservableObject {
+    // Launch Services finds installed apps even outside /Applications.
+    let installedTerminals: [(id: String, name: String)] = [
+        ("com.apple.Terminal", "Terminal"),
+        ("com.googlecode.iterm2", "iTerm2")
+    ].filter { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0.id) != nil }
+    private let preferences = UserDefaults(suiteName: "com.cooper.FastExecutionPod")!
+    @Published var terminalID: String = "com.apple.Terminal" {
+        didSet { preferences.set(terminalID, forKey: "terminalApp") }
+    }
+
+    init() {
+        let saved = preferences.string(forKey: "terminalApp") ?? "com.apple.Terminal"
+        terminalID = installedTerminals.contains { $0.id == saved }
+            ? saved : (installedTerminals.first?.id ?? "com.apple.Terminal")
+    }
     @Published var selectedIndex: Int = 3
     @Published var showContent: Bool = false
 
@@ -330,6 +345,7 @@ struct ContentView: View {
             VStack(spacing: 0) {
 
                 HeaderView(
+                    state: state,
                     title: title,
                     xcodeName: xcodeInfo.name,
                     xcodeVersion: xcodeInfo.version,
@@ -467,6 +483,7 @@ struct ContentView: View {
 // MARK: - Header
 
 struct HeaderView: View {
+    @ObservedObject var state: AppState
     let title: String
     let xcodeName: String
     let xcodeVersion: String
@@ -508,6 +525,8 @@ struct HeaderView: View {
                         .foregroundColor(
                             .white.opacity(0.58)
                         )
+                        .fixedSize()
+
                 }
 
                 Text(
@@ -1052,8 +1071,61 @@ struct AppBackground: View {
 
 // MARK: - Window
 
+// Draw icon and text together so native button-cell spacing cannot stretch them apart.
+final class TerminalTitlebarButton: NSButton {
+    private let iconWidth: CGFloat = 20
+    private let gap: CGFloat = 4
+    private let attributes: [NSAttributedString.Key: Any] = [
+        .font: NSFont.systemFont(ofSize: 12, weight: .medium),
+        .foregroundColor: NSColor.white.withAlphaComponent(0.94)
+    ]
+
+    override var intrinsicContentSize: NSSize {
+        let textWidth = (title as NSString).size(withAttributes: attributes).width
+        return NSSize(width: ceil(8 + iconWidth + gap + textWidth + 8), height: 22)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let rect = bounds.insetBy(dx: 0.5, dy: 0.5)
+        let outline = NSBezierPath(roundedRect: rect, xRadius: 5, yRadius: 5)
+        NSColor.black.withAlphaComponent(isHighlighted ? 0.26 : 0.14).setFill()
+        outline.fill()
+        NSColor.white.withAlphaComponent(0.16).setStroke()
+        outline.lineWidth = 1
+        outline.stroke()
+
+        let text = title as NSString
+        let size = text.size(withAttributes: attributes)
+        let startX = (bounds.width - iconWidth - gap - size.width) / 2
+        if let symbol = NSImage(systemSymbolName: "terminal", accessibilityDescription: nil) {
+            let height = iconWidth * symbol.size.height / max(symbol.size.width, 1)
+            let tinted = NSImage(size: symbol.size)
+            tinted.lockFocus()
+            symbol.draw(in: NSRect(origin: .zero, size: symbol.size))
+            NSColor.white.withAlphaComponent(0.94).setFill()
+            NSRect(origin: .zero, size: symbol.size).fill(using: .sourceIn)
+            tinted.unlockFocus()
+            tinted.draw(in: NSRect(x: startX, y: (bounds.height - height) / 2, width: iconWidth, height: height))
+        }
+        text.draw(at: NSPoint(x: startX + iconWidth + gap, y: (bounds.height - size.height) / 2), withAttributes: attributes)
+    }
+}
+
 final class KeyWindow: NSWindow {
     let state: AppState
+    private let terminalButton = TerminalTitlebarButton()
+    private let terminalContainer = NSView()
+
+    private func updateTerminalButton() {
+        let name = state.installedTerminals.first { $0.id == state.terminalID }?.name ?? "Terminal"
+        terminalButton.title = name
+        terminalButton.invalidateIntrinsicContentSize()
+        let size = terminalButton.intrinsicContentSize
+        terminalButton.frame = NSRect(origin: NSPoint(x: 0, y: 3), size: size)
+        terminalContainer.setFrameSize(NSSize(width: size.width + 12, height: 28))
+        terminalButton.setAccessibilityLabel("默认终端：\(name)")
+        terminalButton.needsDisplay = true
+    }
 
     init(
         state: AppState,
@@ -1075,6 +1147,38 @@ final class KeyWindow: NSWindow {
         self.isMovableByWindowBackground = true
         self.titlebarAppearsTransparent = true
         self.titleVisibility = .hidden
+
+        // Keep execution preferences in the native titlebar, outside the project header.
+        terminalButton.isBordered = false
+        terminalButton.imagePosition = .noImage
+        terminalButton.contentTintColor = NSColor.white.withAlphaComponent(0.8)
+        terminalButton.toolTip = "默认终端"
+        terminalButton.target = self
+        terminalButton.action = #selector(showTerminalMenu(_:))
+        updateTerminalButton()
+        terminalContainer.addSubview(terminalButton)
+        let accessory = NSTitlebarAccessoryViewController()
+        accessory.layoutAttribute = .right
+        accessory.view = terminalContainer
+        addTitlebarAccessoryViewController(accessory)
+    }
+
+    @objc private func showTerminalMenu(_ sender: NSButton) {
+        let menu = NSMenu()
+        for terminal in state.installedTerminals {
+            let item = NSMenuItem(title: terminal.name, action: #selector(changeTerminal(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = terminal.id
+            item.state = terminal.id == state.terminalID ? .on : .off
+            menu.addItem(item)
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.minY), in: sender)
+    }
+
+    @objc private func changeTerminal(_ sender: NSMenuItem) {
+        guard let identifier = sender.representedObject as? String else { return }
+        state.terminalID = identifier
+        updateTerminalButton()
     }
 
     override var canBecomeKey: Bool {
